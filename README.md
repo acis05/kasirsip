@@ -15,3 +15,6 @@ Foto produk dikompres di browser dan disimpan di PostgreSQL. Setting struk per a
 
 ### v0.7.1
 Perbaikan sidebar: satu kolom tanpa wrap, scroll vertikal, dukungan layar pendek dan tema gelap. Backend tidak diubah.
+
+## v0.9.2
+Free: 10 transaksi per hari WIB, 10 produk aktif, 10 pelanggan aktif. Foto, barcode, logo, setting struk, pengeluaran khusus Pro. Kuota transaksi tersimpan terpisah dan tidak kembali saat transaksi dihapus. Data lama dipertahankan. Migrasi awal menghitung transaksi hari ini yang masih tersimpan.
