@@ -15,3 +15,7 @@ body:has(#app:not([hidden])) main{max-width:1500px;padding-left:260px;margin-top
 .dark #sidebar{background:#20332a;border-color:#395247}.dark #sidebar button:hover{background:#395247}.dark #sidebar button:last-child{color:#ffb4b4;border-color:#395247}
 @media(max-width:760px){#sidebar.open{display:flex;box-shadow:0 0 0 100vmax #10291f55}}
 @media print{#sidebar{display:none!important}}
+
+.record8{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #9aa99c55}.recordActions{display:flex;flex-wrap:wrap;gap:6px}.recordActions button{margin:0;padding:8px 12px}.danger8{background:#a83232;color:white}.edit8{width:min(620px,92vw);max-height:85vh;overflow:auto;border:1px solid #9aa99c;border-radius:18px;padding:24px;background:var(--card,#fff);color:inherit}.edit8::backdrop{background:#0008}.edit8 form{display:grid;gap:10px}.edit8 .record8{display:grid;grid-template-columns:1fr 1fr}.dark .edit8{background:#20332a;color:#fff}@media(max-width:600px){.edit8 .record8{grid-template-columns:1fr}}
+
+.masterInfo{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 180px;overflow-wrap:anywhere}.masterInfo img{width:48px;height:48px;object-fit:cover;border-radius:8px;flex:none}
