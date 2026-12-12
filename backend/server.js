@@ -1,14 +1,37 @@
 import Fastify from 'fastify';
 import pg from 'pg';
 import staticFiles from '@fastify/static';
-import {timingSafeEqual} from 'node:crypto';
+import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-const app=Fastify({logger:true});
-if(!process.env.DATABASE_URL || !process.env.ADMIN_TOKEN || process.env.ADMIN_TOKEN.length<32) throw Error('DATABASE_URL and ADMIN_TOKEN (32+ chars) required');
+const app=Fastify({logger:true,bodyLimit:1000000});
+if(!process.env.DATABASE_URL||!process.env.ADMIN_TOKEN||process.env.ADMIN_TOKEN.length<32) throw Error('DATABASE_URL and ADMIN_TOKEN (32+ chars) required');
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL});
-await app.register(staticFiles,{root:fileURLToPath(new URL('./public/',import.meta.url)),prefix:'/admin/'});
-app.get('/',async(req,reply)=>reply.redirect('/admin/'));
+await db.query(`CREATE TABLE IF NOT EXISTS ks_users(id bigserial PRIMARY KEY,email text UNIQUE NOT NULL,shop text NOT NULL,password text NOT NULL,suspended boolean NOT NULL DEFAULT false,pro_until timestamptz,created_at timestamptz DEFAULT now()); CREATE TABLE IF NOT EXISTS ks_sessions(token text PRIMARY KEY,user_id bigint REFERENCES ks_users(id) ON DELETE CASCADE,expires timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS ks_products(id bigserial PRIMARY KEY,user_id bigint REFERENCES ks_users(id),name text NOT NULL,price bigint NOT NULL); CREATE TABLE IF NOT EXISTS ks_sales(id bigserial PRIMARY KEY,user_id bigint REFERENCES ks_users(id),items jsonb NOT NULL,total bigint NOT NULL,method text NOT NULL,created_at timestamptz DEFAULT now());`);
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const pw=p=>{const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync(p,salt,64).toString('hex')};
+const verify=(p,h)=>{const [s,k]=h.split(':');return timingSafeEqual(scryptSync(p,s,64),Buffer.from(k,'hex'))};
+const valid=p=>typeof p==='string'&&p.length>=10&&p.length<=128;
+const publicUser=u=>({id:u.id,email:u.email,shop:u.shop,suspended:u.suspended,pro_until:u.pro_until,pro:!!u.pro_until&&new Date(u.pro_until)>new Date()});
+const fail=(r,c,m)=>r.code(c).send({error:m});
+const limits=new Map();
+app.addHook('onRequest',async(q,r)=>{r.header('X-Content-Type-Options','nosniff').header('Referrer-Policy','no-referrer').header('X-Frame-Options','DENY');if(q.url.startsWith('/v1/'))r.header('Cache-Control','no-store');if(q.method==='POST'&&/\/v1\/(login|register|admin\/)/.test(q.url)){const k=q.ip+q.url.split('?')[0],now=Date.now(),v=limits.get(k)||{n:0,t:now};if(now-v.t>60000){v.n=0;v.t=now}v.n++;limits.set(k,v);if(v.n>20)return fail(r,429,'Terlalu banyak percobaan');}});
+setInterval(()=>{for(const [k,v] of limits)if(Date.now()-v.t>60000)limits.delete(k)},60000).unref();
+async function user(q,r){const t=q.headers.authorization?.replace(/^Bearer /,'')||'';const {rows}=await db.query('SELECT u.* FROM ks_users u JOIN ks_sessions s ON s.user_id=u.id WHERE s.token=$1 AND s.expires>now()',[hash(t)]);if(!rows[0]||rows[0].suspended)return fail(r,401,'Sesi tidak aktif');q.user=rows[0]}
+async function admin(q,r){const a=Buffer.from(q.headers.authorization||''),b=Buffer.from('Bearer '+process.env.ADMIN_TOKEN);if(a.length!==b.length||!timingSafeEqual(a,b))return fail(r,401,'Token admin salah')}
+async function session(u){const token=randomBytes(32).toString('hex');await db.query("INSERT INTO ks_sessions VALUES($1,$2,now()+interval '7 days')",[hash(token),u.id]);return {token,user:publicUser(u)}}
+app.post('/v1/register',async(q,r)=>{const {email,password,shop}=q.body||{};if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!valid(password)||typeof shop!=='string'||!shop.trim()||shop.length>100)return fail(r,400,'Isi email, toko dan password minimal 10 karakter');try{const {rows}=await db.query('INSERT INTO ks_users(email,shop,password) VALUES($1,$2,$3) RETURNING *',[email.trim().toLowerCase(),shop.trim(),pw(password)]);return session(rows[0])}catch(e){if(e.code==='23505')return fail(r,409,'Email sudah terdaftar');throw e}});
+app.post('/v1/login',async(q,r)=>{const {email,password}=q.body||{};if(typeof email!=='string'||!valid(password))return fail(r,401,'Email atau password salah');const {rows}=await db.query('SELECT * FROM ks_users WHERE email=$1',[email.trim().toLowerCase()]);const u=rows[0];if(!u||!verify(password,u.password))return fail(r,401,'Email atau password salah');if(u.suspended)return fail(r,403,'Akun ditangguhkan');return session(u)});
+app.post('/v1/logout',{preHandler:user},async(q)=>{await db.query('DELETE FROM ks_sessions WHERE token=$1',[hash(q.headers.authorization.replace(/^Bearer /,''))]);return {ok:true}});
+app.get('/v1/me',{preHandler:user},async q=>publicUser(q.user));
+app.post('/v1/password',{preHandler:user},async(q,r)=>{const {old,password}=q.body||{};if(!valid(old)||!valid(password)||!verify(old,q.user.password))return fail(r,400,'Password tidak valid');await db.query('UPDATE ks_users SET password=$1 WHERE id=$2',[pw(password),q.user.id]);await db.query('DELETE FROM ks_sessions WHERE user_id=$1',[q.user.id]);return {ok:true}});
+app.get('/v1/products',{preHandler:user},async q=>(await db.query('SELECT id,name,price FROM ks_products WHERE user_id=$1 ORDER BY id DESC',[q.user.id])).rows);
+app.post('/v1/products',{preHandler:user},async(q,r)=>{const {name,price}=q.body||{};if(typeof name!=='string'||!name.trim()||name.length>120||!Number.isSafeInteger(price)||price<1||price>1e9)return fail(r,400,'Produk tidak valid');await db.query('INSERT INTO ks_products(user_id,name,price) VALUES($1,$2,$3)',[q.user.id,name.trim(),price]);return {ok:true}});
+app.get('/v1/sales',{preHandler:user},async q=>(await db.query('SELECT * FROM ks_sales WHERE user_id=$1 ORDER BY id DESC LIMIT 500',[q.user.id])).rows);
+app.post('/v1/sales',{preHandler:user},async(q,r)=>{const {items,method}=q.body||{};if(!Array.isArray(items)||!items.length||items.length>100||!['Tunai','QRIS','Transfer'].includes(method)||items.some(i=>typeof i.name!=='string'||i.name.length>120||!Number.isSafeInteger(i.price)||i.price<1||i.price>1e9))return fail(r,400,'Transaksi tidak valid');const total=items.reduce((s,i)=>s+i.price,0);await db.query('INSERT INTO ks_sales(user_id,items,total,method) VALUES($1,$2,$3,$4)',[q.user.id,JSON.stringify(items),total,method]);return {ok:true,total}});
+app.get('/v1/admin/users',{preHandler:admin},async()=> (await db.query('SELECT * FROM ks_users ORDER BY id DESC LIMIT 1000')).rows.map(publicUser));
+app.post('/v1/admin/users/:id',{preHandler:admin},async(q,r)=>{const {action}=q.body||{},id=q.params.id;if(!/^\d+$/.test(id))return fail(r,400,'ID salah');let sql,params=[id],temporary;if(action==='pro')sql="UPDATE ks_users SET pro_until=greatest(now(),coalesce(pro_until,now()))+interval '1 year' WHERE id=$1";else if(action==='free')sql='UPDATE ks_users SET pro_until=NULL WHERE id=$1';else if(action==='suspend'||action==='unsuspend'){sql='UPDATE ks_users SET suspended=$2 WHERE id=$1';params.push(action==='suspend')}else if(action==='reset'){temporary=randomBytes(18).toString('base64url');sql='UPDATE ks_users SET password=$2 WHERE id=$1';params.push(pw(temporary))}else return fail(r,400,'Aksi tidak valid');const result=await db.query(sql,params);if(!result.rowCount)return fail(r,404,'Akun tidak ditemukan');if(['reset','suspend'].includes(action))await db.query('DELETE FROM ks_sessions WHERE user_id=$1',[id]);return {ok:true,temporary}});
 app.get('/health',async()=>{await db.query('SELECT 1');return {ok:true}});
 app.get('/v1/config',async()=>({ads:false,proAnnualPrice:99000,currency:'IDR'}));
-app.get('/v1/admin/status',async(req,reply)=>{reply.header('Cache-Control','no-store');const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+process.env.ADMIN_TOKEN);if(a.length!==b.length||!timingSafeEqual(a,b))return reply.code(401).send({error:'Unauthorized'});await db.query('SELECT 1');return {api:true,database:true,ads:false,proAnnualPrice:99000};});
+await app.register(staticFiles,{root:fileURLToPath(new URL('./public/',import.meta.url))});
+app.get('/admin/',async(q,r)=>r.sendFile('admin.html'));
 await app.listen({host:'0.0.0.0',port:Number(process.env.PORT||3000)});
