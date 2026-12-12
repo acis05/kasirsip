@@ -1,16 +1,10 @@
-# KasirSip — Kasir simpel, jualan sip.
-Starter MVP, bukan release produksi. Android offline dan backend sponsor terpisah; aplikasi belum mengambil iklan dari API.
+# KasirSip v0.2 — tanpa iklan
 
-## Railway
-1. Push isi folder ini ke repository GitHub.
-2. Railway: New Project > Deploy from GitHub repo. Tambahkan PostgreSQL.
-3. Set Root Directory service API ke `/backend`. Config file `/backend/railway.json` bila diperlukan.
-4. Variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}` (sesuaikan nama service), `ADMIN_TOKEN` berupa rahasia acak minimal 32 karakter (mis. `openssl rand -hex 32`). Jangan commit rahasia.
-5. Generate Domain. Buka `/health` untuk tes database dan `/admin/` untuk kelola sponsor. Masukkan token admin. Jangan bagikan token.
+## Update GitHub dan Railway
+Ekstrak ZIP. Ganti isi folder backend dan mobile di repository lama dengan folder dari ZIP ini (jangan hapus .git atau file Android hasil flutter create). Ganti README.md. Commit dan push ke branch main. Railway root directory tetap /backend, start command npm start. Pertahankan DATABASE_URL dan ADMIN_TOKEN yang sudah bekerja. Railway akan deploy otomatis jika auto-deploy aktif. Cek /health, /admin/ dan /v1/config. Root / mengarah ke admin. Masuk menggunakan token lama. Endpoint sponsor dihapus; tabel ads lama tidak dihapus agar tidak merusak data. Tidak perlu membuat database baru.
 
 ## Android
-Pasang Flutter SDK dan Android SDK. Dari root repo, jalankan `flutter create --platforms=android --org=id.kasirsip mobile` untuk membuat scaffold platform. Pastikan `mobile/lib/main.dart` dan `mobile/pubspec.yaml` tetap menggunakan file repo ini (restore dari git jika tertimpa). Kemudian `cd mobile`, `flutter pub get`, `flutter analyze`, `flutter run`. Untuk APK debug: `flutter build apk --debug`. Release memerlukan signing dan pengujian.
+Gunakan Flutter stable terbaru. Dari root, jika folder mobile/android belum ada: `flutter create --platforms=android --org=id.kasirsip mobile` (pastikan file lib/main.dart, pubspec.yaml dan assets dari ZIP tetap dipakai). Masuk mobile, jalankan `flutter pub get`, `flutter analyze`, `flutter run`. APK uji: `flutter build apk --debug`. Database SQLite versi 1 dipertahankan. Jangan uninstall aplikasi lama jika ingin menjaga data.
 
 ## Status
-Ada: input nominal cepat, katalog tambah produk, keranjang, pencatatan pembayaran, kembalian, riwayat/struk tampilan, omzet harian; API sponsor dan admin HTML sederhana (bukan React).
-Belum ada: edit/hapus produk, stok, diskon, utang, pelanggan, pengeluaran, backup, export/import, printer, barcode, PIN, dark mode khusus, pembatalan, tutup kasir, struk berbagi, AdMob, statistik sponsor, integrasi mobile API, login, cloud sync, Google Play Billing/validasi Pro. Harga rencana Rp99.000/tahun; tidak ada paywall palsu. Logo asli disertakan sebagai referensi, belum dipasang pada launcher. Sebelum produksi: pengujian Flutter, transaksi, keamanan, backup, kebijakan privasi, rate limit, autentikasi admin yang lebih kuat, dan billing.
+Kasir cepat dengan keypad, katalog, keranjang, pembayaran manual tunai/QRIS/transfer, riwayat, struk tampilan, laporan harian dan menu lainnya. Admin responsif dengan autentikasi token untuk status API/database. Tanpa iklan. Harga Pro Rp99.000/tahun hanya informasi; billing, hak akses Pro, backup, stok, utang, printer, barcode, ekspor dan fitur bisnis tambahan belum diimplementasikan. Aplikasi Android tidak bergantung pada backend untuk transaksi. Tidak ada statistik pengguna palsu. Node syntax diperiksa; Flutter SDK dan database Railway tidak tersedia untuk pengujian langsung.
