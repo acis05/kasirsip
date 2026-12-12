@@ -6,3 +6,9 @@ Upload isi folder ke repo lama. Railway tetap /backend dan variabel lama. Migras
 
 ## v0.5
 Sidebar responsif, label produk, pencarian, pelanggan, laporan tanggal WIB. Backup database sebelum update. Periksa Deploy Logs jika masih ada error 500; penyebab aktual belum terverifikasi.
+
+## v0.6
+Backup JSON exports business records; restore currently imports products only (Pro, append). CSV export opens in Excel; no native XLSX import. Print uses browser print/PDF; USB keyboard barcode scanners supported, no camera or Bluetooth integration. Debt ledger is separate from checkout. Web still requires internet. Profit is an estimate based on recorded costs. Stock log records stock-in only. Test with dummy accounts before production. Back up PostgreSQL before upgrade. Existing Railway variables unchanged.
+
+## v0.7 Web
+Foto produk dikompres di browser dan disimpan di PostgreSQL. Setting struk per akun, 58/80 mm, preview, cetak browser dan WhatsApp. Pilih ukuran kertas sesuai driver printer. Transaksi lama tidak memiliki data tunai/diskon historis. Migrasi menambah kolom tanpa menghapus data. Flutter tidak diubah. Backup database sebelum deploy. Uji dengan akun dummy; belum diuji pada PostgreSQL atau printer fisik.
