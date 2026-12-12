@@ -31,7 +31,22 @@ app.post('/v1/products',{preHandler:user},async(q,r)=>{const {id,name,price,cost
 app.post('/v1/products/archive',{preHandler:user},async(q)=>{await db.query('UPDATE ks_products SET archived=true WHERE user_id=$1 AND id=$2',[q.user.id,q.body.id]);return {ok:true}});
 app.get('/v1/expenses',{preHandler:user},async q=>(await db.query('SELECT * FROM ks_expenses WHERE user_id=$1 ORDER BY id DESC LIMIT 500',[q.user.id])).rows);
 app.post('/v1/expenses',{preHandler:user},async(q,r)=>{const {name,amount}=q.body||{};if(typeof name!=='string'||!name.trim()||name.length>120||!money(amount)||!amount)return fail(r,400,'Pengeluaran tidak valid');await db.query('INSERT INTO ks_expenses(user_id,name,amount) VALUES($1,$2,$3)',[q.user.id,name,amount]);return {ok:true}});
-app.get('/v1/dashboard',{preHandler:user},async q=>{const {rows}=await db.query(`SELECT d::date::text day,coalesce(sum(s.total),0) total,count(s.id) count FROM generate_series(((now() AT TIME ZONE 'Asia/Jakarta')::date-6)::timestamp,((now() AT TIME ZONE 'Asia/Jakarta')::date)::timestamp,interval '1 day') AS series(d) LEFT JOIN ks_sales s ON s.user_id=$1 AND (s.created_at AT TIME ZONE 'Asia/Jakarta')::date=d::date GROUP BY d ORDER BY d`,[q.user.id]);const e=await db.query(`SELECT coalesce(sum(amount),0) total FROM ks_expenses WHERE user_id=$1 AND (created_at AT TIME ZONE 'Asia/Jakarta')::date=(now() AT TIME ZONE 'Asia/Jakarta')::date`,[q.user.id]);return {days:rows,expense:e.rows[0].total}});
+app.get('/v1/dashboard',{preHandler:user},async q=>{
+  const {rows}=await db.query(`WITH calendar AS (
+    SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date - n AS sale_date
+    FROM generate_series(0,6) AS g(n)
+  )
+  SELECT to_char(c.sale_date,'YYYY-MM-DD') AS "day",
+    COALESCE(SUM(s.total),0) AS "total", COUNT(s.id) AS "count"
+  FROM calendar AS c
+  LEFT JOIN ks_sales AS s ON s.user_id=$1
+    AND s.created_at >= (c.sale_date::timestamp AT TIME ZONE 'Asia/Jakarta')
+    AND s.created_at < ((c.sale_date+1)::timestamp AT TIME ZONE 'Asia/Jakarta')
+  GROUP BY c.sale_date ORDER BY c.sale_date`,[q.user.id]);
+  const e=await db.query(`SELECT COALESCE(SUM(amount),0) AS "total" FROM ks_expenses
+    WHERE user_id=$1 AND (created_at AT TIME ZONE 'Asia/Jakarta')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date`,[q.user.id]);
+  return {days:rows,expense:e.rows[0].total};
+});
 app.get('/v1/sales',{preHandler:user},async q=>(await db.query('SELECT * FROM ks_sales WHERE user_id=$1 ORDER BY id DESC LIMIT 500',[q.user.id])).rows);
 app.post('/v1/sales',{preHandler:user},async(q,r)=>{const {items,method,discount=0,paid}=q.body||{};if(!Array.isArray(items)||!items.length||items.length>100||!['Tunai','QRIS','Transfer'].includes(method)||!money(discount)||items.some(i=>!i||typeof i.name!=='string'||i.name.length>120||!money(i.price)||!i.price))return fail(r,400,'Transaksi tidak valid');const c=await db.connect();try{await c.query('BEGIN');const saved=[];for(const i of items){if(i.id){const {rows}=await c.query('SELECT * FROM ks_products WHERE id=$1 AND user_id=$2 AND NOT archived FOR UPDATE',[i.id,q.user.id]);const p=rows[0];if(!p||p.stock===0)throw Error('Produk tidak tersedia atau stok habis');if(p.stock!==null)await c.query('UPDATE ks_products SET stock=stock-1 WHERE id=$1',[p.id]);saved.push({name:p.name,price:Number(p.price),cost:Number(p.cost),id:p.id})}else saved.push({name:i.name,price:i.price})}const total=saved.reduce((s,i)=>s+i.price,0)-discount;if(total<0||(method==='Tunai'&&(!Number.isSafeInteger(paid)||paid<total)))throw Error('Diskon atau pembayaran tidak valid');const {rows}=await c.query('INSERT INTO ks_sales(user_id,items,total,method,discount,paid) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[q.user.id,JSON.stringify(saved),total,method,discount,method==='Tunai'?paid:total]);await c.query('COMMIT');return {ok:true,total,sale:rows[0],change:method==='Tunai'?paid-total:0}}catch(e){await c.query('ROLLBACK');return fail(r,400,'Transaksi gagal: '+(['Produk tidak tersedia atau stok habis','Diskon atau pembayaran tidak valid'].includes(e.message)?e.message:'Coba lagi'))}finally{c.release()}});
 app.get('/v1/admin/users',{preHandler:admin},async()=> (await db.query('SELECT * FROM ks_users ORDER BY id DESC LIMIT 1000')).rows.map(publicUser));
