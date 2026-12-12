@@ -3,3 +3,6 @@ Upload isi folder ini ke repository lama. Railway root /backend, npm start, DATA
 
 ## v0.4
 Upload isi folder ke repo lama. Railway tetap /backend dan variabel lama. Migrasi menambah kolom produk dan tabel pengeluaran tanpa menghapus data. Backup database sebelum deploy. Dashboard WIB, stok opsional, edit/arsip produk, diskon, kembalian, pengeluaran, struk layar. Web membutuhkan internet. Pro masih status manual; fitur premium khusus belum lengkap. Uji dengan akun dummy; belum diuji terhadap PostgreSQL atau browser nyata. Flutter tidak diubah.
+
+## v0.5
+Sidebar responsif, label produk, pencarian, pelanggan, laporan tanggal WIB. Backup database sebelum update. Periksa Deploy Logs jika masih ada error 500; penyebab aktual belum terverifikasi.
