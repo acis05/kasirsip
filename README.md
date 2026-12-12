@@ -12,3 +12,6 @@ Backup JSON exports business records; restore currently imports products only (P
 
 ## v0.7 Web
 Foto produk dikompres di browser dan disimpan di PostgreSQL. Setting struk per akun, 58/80 mm, preview, cetak browser dan WhatsApp. Pilih ukuran kertas sesuai driver printer. Transaksi lama tidak memiliki data tunai/diskon historis. Migrasi menambah kolom tanpa menghapus data. Flutter tidak diubah. Backup database sebelum deploy. Uji dengan akun dummy; belum diuji pada PostgreSQL atau printer fisik.
+
+### v0.7.1
+Perbaikan sidebar: satu kolom tanpa wrap, scroll vertikal, dukungan layar pendek dan tema gelap. Backend tidak diubah.
