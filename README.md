@@ -18,3 +18,6 @@ Perbaikan sidebar: satu kolom tanpa wrap, scroll vertikal, dukungan layar pendek
 
 ## v0.9.2
 Free: 10 transaksi per hari WIB, 10 produk aktif, 10 pelanggan aktif. Foto, barcode, logo, setting struk, pengeluaran khusus Pro. Kuota transaksi tersimpan terpisah dan tidak kembali saat transaksi dihapus. Data lama dipertahankan. Migrasi awal menghitung transaksi hari ini yang masih tersimpan.
+
+## v0.9.3
+Tautan Admin di header pengguna dihapus. Halaman /admin/ tetap tersedia dan API admin tetap memakai ADMIN_TOKEN. Halaman admin meminta mesin pencari agar tidak mengindeks (bukan pengamanan akses). Tidak ada perubahan database atau konfigurasi Railway. Untuk update minimal cukup ganti backend/public/index.html dan backend/public/admin.html.
