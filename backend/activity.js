@@ -1,13 +1,13 @@
 // Lightweight product analytics: event type, account ID, actor ID, timestamp only.
 // No passwords, IP addresses, search terms, customer names or business amounts.
-export const MENU_NAMES=Object.freeze({dashboard:'Dashboard',cash:'Kasir',products:'Produk & stok',history:'Daftar transaksi',customers:'Pelanggan',stockroom:'Stok masuk',debts:'Buku utang',expenses:'Pengeluaran',reports:'Laporan',receiptSettings:'Setting struk',account:'Akun & langganan',team:'Hak akses',loyalty:'Loyalitas pelanggan'});
+export const MENU_NAMES=Object.freeze({dashboard:'Dashboard',cash:'Kasir',products:'Produk & stok',history:'Daftar transaksi',customers:'Pelanggan',stockroom:'Stok masuk',debts:'Buku utang',expenses:'Pengeluaran',reports:'Laporan',receiptSettings:'Setting struk',account:'Akun & langganan',team:'Hak akses',loyalty:'Loyalitas pelanggan',returns:'Retur penjualan'});
 const writes=Object.freeze({
- '/v1/sales':'sale_create','/v1/products':'product_create','/v1/products/archive':'product_archive','/v1/customers':'customer_create','/v1/customers/edit':'customer_edit','/v1/customers/archive':'customer_archive','/v1/stockin':'stockin_create','/v1/expenses':'expense_create','/v1/debts':'debt_create','/v1/debtpay':'debtpay_create','/v1/profile':'profile_update','/v1/receipt-settings':'receipt_update','/v1/restore-products':'products_import','/v1/team':'team_update','/v1/logout':'logout','/v1/password':'password_update','/v1/loyalty/settings':'loyalty_settings','/v1/loyalty/adjust':'loyalty_adjust','/v1/holds':'hold_save','/v1/holds/:id/delete':'hold_delete',
+ '/v1/sales':'sale_create','/v1/products':'product_create','/v1/products/archive':'product_archive','/v1/customers':'customer_create','/v1/customers/edit':'customer_edit','/v1/customers/archive':'customer_archive','/v1/stockin':'stockin_create','/v1/expenses':'expense_create','/v1/debts':'debt_create','/v1/debtpay':'debtpay_create','/v1/profile':'profile_update','/v1/receipt-settings':'receipt_update','/v1/restore-products':'products_import','/v1/team':'team_update','/v1/logout':'logout','/v1/password':'password_update','/v1/loyalty/settings':'loyalty_settings','/v1/loyalty/adjust':'loyalty_adjust','/v1/holds':'hold_save','/v1/holds/:id/delete':'hold_delete','/v1/returns':'sale_return',
 });
 const corrections=Object.freeze({'/v1/sales/:id/correct':'sale','/v1/stocklog/:id/correct':'stockin','/v1/debts/:id/correct':'debt','/v1/expenses/:id/correct':'expense','/v1/debtpayments/:id/correct':'debtpay'});
 export function canRecordMenu(actor,owner,menu,pro){
  if(typeof menu!=='string'||!Object.hasOwn(MENU_NAMES,menu))return false;
- if(!pro&&['team','debts','expenses','receiptSettings','loyalty'].includes(menu))return false;
+ if(!pro&&['team','debts','expenses','receiptSettings','loyalty','returns'].includes(menu))return false;
  if(!actor.owner_id)return true;
  return menu==='cash'||(!['account','team'].includes(menu)&&actor.permissions?.[menu]===true);
 }
@@ -50,7 +50,7 @@ export async function recordActivity(db,record){
  ON CONFLICT DO NOTHING`,[actor.owner_id||actor.id,actor.id,event,dedupe]);
 }
 export const ADMIN_USERS_SQL=`WITH accounts AS (
- SELECT id,email,shop,suspended,pro_until,created_at
+ SELECT id,email,shop,whatsapp,suspended,pro_until,created_at
  FROM ks_users WHERE owner_id IS NULL ORDER BY id DESC LIMIT 1000
  ), summary AS (
  SELECT owner_id,
@@ -78,7 +78,7 @@ export const ADMIN_USERS_SQL=`WITH accounts AS (
  ORDER BY a.id DESC`;
 export function adminAccount(row,publicUser){
  const n=k=>Number(row[k]||0);
- return {...publicUser(row),created_at:row.created_at,last_activity:row.last_activity,last_login:row.last_login,last_event:row.last_event,
+ return {...publicUser(row),whatsapp:row.whatsapp||null,created_at:row.created_at,last_activity:row.last_activity,last_login:row.last_login,last_event:row.last_event,
   products_count:n('products_count'),customers_count:n('customers_count'),sales_count:n('sales_count'),first_sale:row.first_sale,last_sale:row.last_sale,
   events7:n('events7'),active_days7:n('active_days7'),logins30:n('logins30'),registered7:row.registered7===true,
   stage:n('sales_count')||n('recorded_sales')?'selling':n('products_count')||n('customers_count')||n('recorded_setup')?'setup':n('usage_events')?'explore':'unknown'};

@@ -8,6 +8,7 @@
 :root{--green:#11764b;--dark:#15372a;--muted:#65796e;--line:#e0e7df;--pale:#e6f3e9}
 body{background:#f3f5f2}header{background:#14392b;border-color:#315243}.brand{background:white;border-radius:8px;padding:7px 10px;max-height:54px;width:160px;object-fit:contain}.head a{color:#e2f4e9}.head a:focus-visible{outline-color:white}.card,.stat{box-shadow:0 5px 18px #17412909}.stat.primary{background:#14392b;border-color:#14392b}.title-row h1{font-weight:800}.user-card{border-radius:12px}.usage{background:#edf4ed}.actions button,.pagination button{min-height:40px}button.danger{background:#f6e5e3;color:#a33434}
 @media(max-width:430px){.brand{width:124px;max-height:46px}}
+.wa-contact{font-weight:650;color:#11764b}.wa-contact:empty{display:none}
 </style></head><body><header><div class="wrap head"><img class="brand" src="/logo.webp" alt="KasirSip"><a href="/">Halaman pengguna</a></div></header>
 <main class="wrap">
 <section id="login-card" class="card auth-card"><h1>Admin KasirSip</h1><p>Masuk untuk mengelola akun, langganan dan aktivitas penggunaan.</p><form id="auth"><label for="token">Token akses admin</label><input id="token" type="password" autocomplete="off" required><button id="login-submit" type="submit">Masuk admin</button></form></section>
@@ -16,10 +17,10 @@ body{background:#f3f5f2}header{background:#14392b;border-color:#315243}.brand{ba
 <div class="title-row"><div><h1>Pengguna & aktivitas</h1><p>Waktu Indonesia Barat (WIB) · maksimal 1.000 akun owner terbaru.</p></div><div class="head-actions"><button id="refresh" class="secondary">Muat ulang</button><button id="exit">Keluar</button></div></div>
 <div class="stats" id="stats"></div><p class="summary-note" id="summary-note"></p>
 <article class="card"><div class="list-head"><h2>Daftar pengguna</h2><p id="result-count"></p></div>
-<div class="filters"><label>Cari akun<input id="search" placeholder="Nama toko atau email"></label><label>Tahap penggunaan<select id="stage"><option value="">Semua tahap</option><option value="selling">Sudah transaksi</option><option value="setup">Sudah setup data</option><option value="explore">Login / eksplorasi</option><option value="unknown">Belum terlihat penggunaan</option></select></label><label>Aktivitas<select id="active"><option value="">Semua akun</option><option value="new">Daftar 7 hari</option><option value="active">Aktif 7 hari</option><option value="inactive">Tidak tercatat aktif 7 hari</option></select></label></div>
+<div class="filters"><label>Cari akun<input id="search" placeholder="Nama toko, email atau WhatsApp"></label><label>Tahap penggunaan<select id="stage"><option value="">Semua tahap</option><option value="selling">Sudah transaksi</option><option value="setup">Sudah setup data</option><option value="explore">Login / eksplorasi</option><option value="unknown">Belum terlihat penggunaan</option></select></label><label>Aktivitas<select id="active"><option value="">Semua akun</option><option value="new">Daftar 7 hari</option><option value="active">Aktif 7 hari</option><option value="inactive">Tidak tercatat aktif 7 hari</option></select></label></div>
 <div id="users" class="users"></div><div class="pagination"><button class="secondary" id="prev">Sebelumnya</button><span id="page-label"></span><button class="secondary" id="next">Berikutnya</button></div>
 <p class="subnote">Jumlah produk dan pelanggan aktif serta transaksi berasal dari database saat ini. Aktivitas baru mulai dicatat setelah pembaruan; waktu login atau aktivitas lama tidak dapat direkonstruksi. Riwayat aktivitas disimpan hingga 90 hari, maksimal 100 kejadian terbaru per akun.</p></article>
 </section>
 </main>
 <dialog id="activity-dialog"><div class="dialog-head"><div><h2>Riwayat aktivitas</h2><p id="dialog-user"></p></div><button class="secondary" id="close-dialog">Tutup</button></div><p class="subnote">Jenis kejadian dan waktu WIB; tidak menyimpan isi transaksi atau data pelanggan. Kunjungan menu yang sama diringkas per blok 5 menit.</p><div id="timeline" class="timeline" role="status" aria-live="polite"></div></dialog>
-<script src="/admin.js?v=100"></script></body></html>
+<script src="/admin.js?v=121"></script></body></html>

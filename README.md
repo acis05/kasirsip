@@ -1,3 +1,82 @@
+# KasirSip v1.2.1 — Pembatasan laporan & WhatsApp pendaftaran
+
+Pembaruan dari v1.2 Forest Executive:
+- Menu Buku Utang dan Loyalitas, termasuk masing-masing laporan, hanya tersedia untuk Pro. Sembilan laporan lain tetap Free dan Pro. Pembatasan berlaku di frontend dan endpoint backend; akun yang turun ke Free tetap menyimpan data historis, tetapi tidak dapat membuka kedua laporan Pro sebelum upgrade.
+- Pendaftaran owner baru wajib memasukkan nomor WhatsApp (contoh 081234567890, 6281234567890, +6281234567890). Nomor disimpan dalam format internasional. Validasi format saja, tidak ada OTP/verifikasi kepemilikan nomor atau pengiriman pesan otomatis.
+- Panel admin menampilkan dan dapat mencari nomor WhatsApp. Nomor khusus kontak akun, tidak otomatis menjadi nomor telepon pada struk, tidak disertakan di respons profil publik/operator atau log aktivitas.
+- Akun lama tetap bisa masuk tanpa nomor WhatsApp; admin melihat "Belum diisi (akun lama)". Nomor WhatsApp lama tidak direkonstruksi.
+
+## Update dari v1.2 (GitHub, Railway)
+
+1. Backup PostgreSQL dan commit lama.
+2. Ekstrak ZIP. Ganti/unggah file berikut ke lokasi yang sama di repository:
+   - backend/server.js
+   - backend/registration-v121.js (file baru, WAJIB)
+   - backend/activity.js
+   - backend/package.json
+   - backend/public/index.html
+   - backend/public/web.js
+   - backend/public/admin.html
+   - backend/public/admin.js
+   - backend/registration-v121.test.js (opsional untuk tes lokal)
+   - README.md (opsional)
+3. Commit seluruh file sekaligus. Pastikan file reports-v12.js dari v1.2 tetap ada. Jika versi terpasang lebih lama dari v1.2, gunakan seluruh folder backend dalam paket.
+4. Railway redeploy seperti biasa (root /backend, npm start). Tidak perlu mengubah DATABASE_URL, ADMIN_TOKEN atau domain. Migrasi otomatis menambahkan kolom whatsapp yang nullable, tanpa mengubah akun lama.
+5. Refresh aplikasi dan admin. Coba pendaftaran akun uji, login akun lama, serta laporan Free/Pro.
+
+Pengujian: dari backend jalankan `node --test registration-v121.test.js reports-v12.test.js pos-v1.test.js activity.test.js`. 20 tes lulus. Uji integrasi PostgreSQL dan browser production masih perlu dilakukan setelah deploy/staging.
+
+---
+
+## Catatan v1.2 (ketentuan update v1.2.1 di atas berlaku jika berbeda)
+
+# KasirSip v1.2 — Laporan lengkap & retur (Forest Executive)
+
+Pembaruan berbasis v1.1. Sembilan laporan tersedia pada akun Free maupun Pro; dua laporan (buku utang pelanggan dan loyalitas/reward) khusus Pro, dengan satu menu Laporan, filter tanggal WIB (maksimal 366 hari), cetak / simpan PDF melalui browser, dan CSV kompatibel Excel. Pencatatan pengeluaran, utang, poin, dan fitur Pro lainnya tetap mengikuti paket sebelumnya; laporan pada Free tetap dapat menampilkan data lama jika akun pernah Pro.
+
+## Cara update GitHub dan Railway
+
+1. Backup database PostgreSQL dan simpan commit GitHub v1.1 sebelum upgrade. Backup di menu akun dapat membantu, tetapi bukan pengganti backup database penuh.
+2. Ekstrak arsip, masuk ke folder `kasirsip`. Ganti/unggah file berikut di lokasi yang sama pada repository yang sudah berjalan:
+   - `backend/server.js` (diganti)
+   - `backend/reports-v12.js` (file baru, wajib)
+   - `backend/activity.js` (diganti)
+   - `backend/package.json` (diganti)
+   - `backend/public/index.html`, `backend/public/web.js`, `backend/public/style.css` (diganti)
+   - `backend/public/admin.html`, `backend/public/admin.js` (diganti)
+   - `backend/reports-v12.test.js` (file pengujian baru, opsional)
+   - `README.md` (opsional)
+3. Commit seluruh perubahan sekaligus. Jangan menambah lapisan folder kasirsip dalam repository yang sudah mempunyai folder backend.
+4. Railway tetap root directory /backend dan npm start. Pertahankan DATABASE_URL, ADMIN_TOKEN, domain, serta database lama.
+5. Server membuat tabel/index/trigger baru secara otomatis (migrasi additive, tanpa menghapus data usaha). Akun database harus dapat menjalankan CREATE TABLE, CREATE FUNCTION dan CREATE TRIGGER. Tunggu deployment sukses / cek /health. Jangan menjalankan instance kode lama dan baru bersamaan untuk penggunaan kasir setelah migrasi.
+6. Buka app.kasirsip.id dan refresh. Coba laporan dengan akun Free serta Pro. Coba transaksi contoh pada akun uji kemudian retur sebagian, cek stok dan laporan sebelum memakai di transaksi sungguhan. Admin tetap /admin/.
+
+## Aturan transaksi retur
+- Hanya Pro aktif. Owner dapat memberikan izin Retur kepada operator melalui Hak akses.
+- Buka Daftar transaksi > Retur atau menu Retur penjualan dan masukkan nomor struk. Setiap unit barang bisa dikembalikan sebagian/penuh hanya sekali.
+- Refund dihitung dari penjualan asli setelah diskon, dibagi secara proporsional dalam Rupiah. Untuk split payment, refund dialokasikan ke sisa komponen metode asli. Kasir harus melakukan transfer/uang tunai/refund QRIS secara manual; tidak ada integrasi payment gateway.
+- Centang restock bila barang layak dikembalikan ke stok. Untuk barang tanpa pelacakan stok atau diarsipkan, restock tidak tersedia. HPP hanya dibalik bila barang benar-benar kembali ke stok; barang rusak tetap biaya.
+- Retur utang mengurangi sisa tagihan yang belum dibayar. Jika pengembalian melebihi saldo yang belum dibayar, sistem menolak; kasus pembayaran utang yang telah dilunasi memerlukan penanganan terpisah dan tidak otomatis dicatat oleh fitur retur ini.
+- Poin loyalitas dihitung ulang terhadap nilai transaksi bersih; apabila poin sudah dipakai dan saldo tidak cukup, retur ditolak sampai owner menyelesaikan koreksi poin.
+- Riwayat retur bersifat tetap; transaksi asli yang sudah memiliki retur tidak dapat diedit/dihapus. Nomor struk asli tetap dapat dicetak.
+- Retur tercatat pada tanggal pengembalian, bukan tanggal penjualan asli. Dashboard/omzet bersih, produk terlaris, laporan dan laporan laba rugi memperhitungkan retur. Retur tidak mengurangi kuota transaksi kasir.
+- Operator dengan izin Laporan dapat membaca seluruh laporan, termasuk HPP, utang, pengeluaran dan loyalitas. Izin Retur terpisah.
+
+## Catatan laporan
+- Penjualan per kategori berdasarkan kategori saat transaksi untuk transaksi baru; data lama memakai kategori master jika snapshot belum ada.
+- Laporan buku utang menggunakan tanggal pembuatan utang, menampilkan saldo dan pelunasan terkini. Posisi stok juga posisi terkini; tidak menggunakan tanggal historis.
+- Mutasi stok presisi mulai migrasi v1.2 termasuk perubahan stok awal, manual, penjualan, retur, stok masuk dan koreksi. Sebelum migrasi, riwayat penjualan/stok masuk yang masih ada ditampilkan sebagai perkiraan; stok sebelum/sesudah lama tidak tersedia.
+- Laporan laba rugi estimasi berdasarkan HPP yang tercatat dan pengeluaran; bukan laporan akuntansi formal.
+- Laporan dibatasi 10.000 baris sumber per kueri, dengan pesan untuk memperpendek periode. Tidak ada pemotongan data diam-diam.
+- Tidak ada dependensi Node tambahan. Aplikasi Android WebView akan menggunakan versi web setelah deployment; aplikasi Flutter lama dalam folder mobile tidak diubah.
+
+## Pengujian
+`cd backend && node --test reports-v12.test.js pos-v1.test.js activity.test.js`
+17 tes logika lulus; sintaks JS dan keterhubungan ID/menu dicek. PostgreSQL asli dan browser tidak tersedia di lingkungan pengembangan ini, sehingga migrasi SQL dan alur integrasi harus diuji pada database staging/backup sebelum penggunaan produksi.
+
+---
+
+## Riwayat versi sebelumnya
 # KasirSip v1.1 — Forest Executive
 
 Pembaruan tampilan dari v1.0. Backend, skema database, pembatasan Free/Pro, admin, loyalitas, hold, split payment, dan struk tetap dipertahankan. Tidak ada dependensi baru.
