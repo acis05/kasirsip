@@ -1,3 +1,4 @@
+import {V13_MIGRATION,cashPortion,cashRefund,cashBalance,cashMove,manualCashMove,cashReport} from './cash-v13.js';
 import {normalizeWhatsapp,canReadReport,V121_MIGRATION} from './registration-v121.js';
 import {V12_MIGRATION,makeReport,prepareReturn,saleUnits,period} from './reports-v12.js';
 import {paymentDetails,earnedPoints,validId,normalizeHold,V1_MIGRATION,movePoints,TOP_PRODUCTS_SQL,BUSY_HOURS_SQL} from './pos-v1.js';
@@ -21,7 +22,7 @@ await db.query(`ALTER TABLE ks_products ADD COLUMN IF NOT EXISTS cost bigint NOT
 await db.query(`ALTER TABLE ks_users ADD COLUMN IF NOT EXISTS owner_id bigint REFERENCES ks_users(id), ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '{}'::jsonb; CREATE UNIQUE INDEX IF NOT EXISTS ks_one_operator ON ks_users(owner_id) WHERE owner_id IS NOT NULL;`);
 await db.query(`CREATE TABLE IF NOT EXISTS ks_daily_usage(user_id bigint REFERENCES ks_users(id), day date, used integer NOT NULL DEFAULT 0, PRIMARY KEY(user_id,day)); INSERT INTO ks_daily_usage(user_id,day,used) SELECT user_id,(created_at AT TIME ZONE 'Asia/Jakarta')::date,count(*)::integer FROM ks_sales WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date=(now() AT TIME ZONE 'Asia/Jakarta')::date GROUP BY 1,2 ON CONFLICT DO NOTHING;`);
 await db.query(V121_MIGRATION);
-const permissionKeys=['dashboard','history','customers','stockroom','expenses','debts','reports','receiptSettings','products','corrections','loyalty','returns'];
+const permissionKeys=['dashboard','history','customers','stockroom','expenses','debts','reports','receiptSettings','products','corrections','loyalty','returns','cashBalance'];
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const pw=p=>{const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync(p,salt,64).toString('hex')};
 const verify=(p,h)=>{const [s,k]=h.split(':');return timingSafeEqual(scryptSync(p,s,64),Buffer.from(k,'hex'))};
@@ -31,7 +32,7 @@ const fail=(r,c,m)=>r.code(c).send({error:m});
 const limits=new Map();
 app.addHook('onRequest',async(q,r)=>{r.header('X-Content-Type-Options','nosniff').header('Referrer-Policy','no-referrer').header('X-Frame-Options','DENY');if(q.url.startsWith('/v1/'))r.header('Cache-Control','no-store');if(q.method==='POST'&&/\/v1\/(login|register|admin\/)/.test(q.url)){const k=q.ip+q.url.split('?')[0],now=Date.now(),v=limits.get(k)||{n:0,t:now};if(now-v.t>60000){v.n=0;v.t=now}v.n++;limits.set(k,v);if(v.n>20)return fail(r,429,'Terlalu banyak percobaan');}});
 setInterval(()=>{for(const [k,v] of limits)if(Date.now()-v.t>60000)limits.delete(k)},60000).unref();
-async function user(q,r){const t=q.headers.authorization?.replace(/^Bearer /,'')||'';const {rows}=await db.query('SELECT u.* FROM ks_users u JOIN ks_sessions s ON s.user_id=u.id WHERE s.token=$1 AND s.expires>now()',[hash(t)]);if(!rows[0]||rows[0].suspended)return fail(r,401,'Sesi tidak aktif');const actor=rows[0];q.actor=actor;q.user=actor;if(actor.owner_id){const {rows:[owner]}=await db.query('SELECT * FROM ks_users WHERE id=$1 AND owner_id IS NULL',[actor.owner_id]);if(!owner||owner.suspended||!owner.pro_until||new Date(owner.pro_until)<=new Date())return fail(r,403,'Akses operator tidak aktif');const path=q.routeOptions.url,method=q.method,p=actor.permissions||{};const rules={'/v1/dashboard':'dashboard','/v1/sales':'history','/v1/customers':'customers','/v1/customers/edit':'customers','/v1/customers/archive':'customers','/v1/stocklog':'stockroom','/v1/stockin':'stockroom','/v1/expenses':'expenses','/v1/debts':'debts','/v1/debtpay':'debts','/v1/debtpayments/:id':'debts','/v1/report':'reports','/v1/profit':'reports','/v1/reports/detail':'reports','/v1/returns':'returns','/v1/returns/sale/:id':'returns','/v1/products/archive':'products'};let allowed=false;if(['/v1/me','/v1/logout','/v1/password','/v1/activity'].includes(path))allowed=true;else if(['/v1/holds','/v1/holds/:id/delete','/v1/checkout-customers'].includes(path))allowed=true;else if(['/v1/loyalty','/v1/loyalty/adjust'].includes(path))allowed=!!p.loyalty;else if(method==='GET'&&['/v1/products','/v1/receipt-settings'].includes(path))allowed=true;else if(path==='/v1/checkout-customers'&&method==='GET')allowed=true;else if(path==='/v1/sales'&&method==='POST')allowed=true;else if(path==='/v1/products'&&method==='POST')allowed=!!p.products;else if(path==='/v1/receipt-settings')allowed=!!p.receiptSettings;else if(path.endsWith('/correct'))allowed=!!p.corrections&&!!p[rules[path.replace('/:id/correct','')]|| (path.includes('debtpayments')?'debts':'')];else allowed=!!p[rules[path]];if(!allowed)return fail(r,403,'Hak akses tidak diizinkan');q.user={...owner,owner_id:owner.id,permissions:p,email:actor.email};}if(!publicUser(q.user).pro){const path=q.routeOptions.url;if(/^\/v1\/(expenses|debts|debtpay|debtpayments|loyalty|holds|returns)(\/|$)/.test(path)||(path==='/v1/receipt-settings'&&q.method==='POST'))return fail(r,403,'Fitur khusus Pro. Upgrade Rp99.000/tahun');if(path==='/v1/products'&&q.method==='POST'&&(q.body?.photo||q.body?.barcode))return fail(r,403,'Foto dan barcode khusus Pro');if(path==='/v1/profile'&&q.method==='POST'&&q.body?.logo)return fail(r,403,'Logo toko khusus Pro');}}
+async function user(q,r){const t=q.headers.authorization?.replace(/^Bearer /,'')||'';const {rows}=await db.query('SELECT u.* FROM ks_users u JOIN ks_sessions s ON s.user_id=u.id WHERE s.token=$1 AND s.expires>now()',[hash(t)]);if(!rows[0]||rows[0].suspended)return fail(r,401,'Sesi tidak aktif');const actor=rows[0];q.actor=actor;q.user=actor;if(actor.owner_id){const {rows:[owner]}=await db.query('SELECT * FROM ks_users WHERE id=$1 AND owner_id IS NULL',[actor.owner_id]);if(!owner||owner.suspended||!owner.pro_until||new Date(owner.pro_until)<=new Date())return fail(r,403,'Akses operator tidak aktif');const path=q.routeOptions.url,method=q.method,p=actor.permissions||{};const rules={'/v1/dashboard':'dashboard','/v1/sales':'history','/v1/customers':'customers','/v1/customers/edit':'customers','/v1/customers/archive':'customers','/v1/stocklog':'stockroom','/v1/stockin':'stockroom','/v1/expenses':'expenses','/v1/debts':'debts','/v1/debtpay':'debts','/v1/debtpayments/:id':'debts','/v1/report':'reports','/v1/profit':'reports','/v1/reports/detail':'reports','/v1/returns':'returns','/v1/returns/sale/:id':'returns','/v1/cash-balance':'cashBalance','/v1/products/archive':'products'};let allowed=false;if(['/v1/me','/v1/logout','/v1/password','/v1/activity'].includes(path))allowed=true;else if(['/v1/holds','/v1/holds/:id/delete','/v1/checkout-customers'].includes(path))allowed=true;else if(['/v1/loyalty','/v1/loyalty/adjust'].includes(path))allowed=!!p.loyalty;else if(method==='GET'&&['/v1/products','/v1/receipt-settings'].includes(path))allowed=true;else if(path==='/v1/checkout-customers'&&method==='GET')allowed=true;else if(path==='/v1/sales'&&method==='POST')allowed=true;else if(path==='/v1/products'&&method==='POST')allowed=!!p.products;else if(path==='/v1/receipt-settings')allowed=!!p.receiptSettings;else if(path.endsWith('/correct'))allowed=!!p.corrections&&!!p[rules[path.replace('/:id/correct','')]|| (path.includes('debtpayments')?'debts':'')];else allowed=!!p[rules[path]];if(!allowed)return fail(r,403,'Hak akses tidak diizinkan');q.user={...owner,owner_id:owner.id,permissions:p,email:actor.email};}if(!publicUser(q.user).pro){const path=q.routeOptions.url;if(/^\/v1\/(expenses|debts|debtpay|debtpayments|loyalty|holds)(\/|$)/.test(path)||(path==='/v1/receipt-settings'&&q.method==='POST'))return fail(r,403,'Fitur khusus Pro. Upgrade Rp99.000/tahun');if(path==='/v1/products'&&q.method==='POST'&&(q.body?.photo||q.body?.barcode))return fail(r,403,'Foto dan barcode khusus Pro');if(path==='/v1/profile'&&q.method==='POST'&&q.body?.logo)return fail(r,403,'Logo toko khusus Pro');}}
 async function admin(q,r){const a=Buffer.from(q.headers.authorization||''),b=Buffer.from('Bearer '+process.env.ADMIN_TOKEN);if(a.length!==b.length||!timingSafeEqual(a,b))return fail(r,401,'Token admin salah')}
 async function session(u){const token=randomBytes(32).toString('hex');await db.query("INSERT INTO ks_sessions VALUES($1,$2,now()+interval '7 days')",[hash(token),u.id]);return {token,user:publicUser(u)}}
 app.post('/v1/register',async(q,r)=>{
@@ -91,7 +92,8 @@ app.post('/v1/sales',{preHandler:user},async(q,r)=>{
   const total=saved.reduce((sum,i)=>sum+i.price,0)-discount;let payment;try{payment=paymentDetails({method,total,paid,parts,allowSplit:isPro})}catch(e){check(false,e.message)}
   let pointCustomer=null,rate=0,earned=0;
   if(loyaltyCustomer&&method!=='Utang'){check(validId(loyaltyCustomer),'Pelanggan poin tidak valid');const found=await c.query('SELECT id FROM ks_customers WHERE user_id=$1 AND id=$2 AND NOT archived',[q.user.id,loyaltyCustomer]);check(found.rowCount,'Pelanggan tidak ditemukan');pointCustomer=loyaltyCustomer;if(owner.loyalty_enabled){rate=Number(owner.loyalty_rate);earned=earnedPoints(total,rate,method)}}
-  const {rows}=await c.query('INSERT INTO ks_sales(user_id,items,total,method,discount,paid,payment_parts,loyalty_customer_id,loyalty_rate,loyalty_earned) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',[q.user.id,JSON.stringify(saved),total,method,discount,payment.paid,JSON.stringify(payment.parts),pointCustomer,rate,earned]);
+  const {rows}=await c.query('INSERT INTO ks_sales(user_id,items,total,method,discount,paid,payment_parts,loyalty_customer_id,loyalty_rate,loyalty_earned,cash_drawer_recorded) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true) RETURNING *',[q.user.id,JSON.stringify(saved),total,method,discount,payment.paid,JSON.stringify(payment.parts),pointCustomer,rate,earned]);
+  await cashMove(c,{owner:q.user.id,actor:q.actor.id,kind:'sale',delta:cashPortion(method,total,payment.parts),saleRef:rows[0].id});
   if(method==='Utang')await syncSaleDebt(c,q,rows[0].id,total,customer);
   if(earned)await movePoints(c,{owner:q.user.id,customer:pointCustomer,delta:earned,kind:'earn',saleRef:rows[0].id});
   if(holdId)await c.query('DELETE FROM ks_holds WHERE user_id=$1 AND id=$2',[q.user.id,holdId]);
@@ -135,7 +137,7 @@ app.get('/v1/debts',{preHandler:user},async q=>(await db.query('SELECT d.*,c.nam
 app.post('/v1/debts',{preHandler:pro},async(q,r)=>{const {customer,amount,note=''}=q.body||{};if(!money(amount)||!amount||!/^\d+$/.test(String(customer))||typeof note!=='string'||note.length>500)return fail(r,400,'Utang tidak valid');const x=await db.query('INSERT INTO ks_debts(user_id,customer_id,amount,note) SELECT $1,id,$3,$4 FROM ks_customers WHERE user_id=$1 AND id=$2 AND NOT archived',[q.user.id,customer,amount,note]);if(!x.rowCount)return fail(r,404,'Pelanggan tidak ditemukan');return {ok:true}});
 app.post('/v1/debtpay',{preHandler:user},async(q,r)=>{const {id,amount}=q.body||{};if(!money(amount)||!amount||!/^\d+$/.test(String(id)))return fail(r,400,'Nominal tidak valid');const x=await db.query('WITH d AS (UPDATE ks_debts SET paid=paid+$3 WHERE user_id=$1 AND id=$2 AND paid+$3<=amount RETURNING id) INSERT INTO ks_debtpayments(user_id,debt_id,amount) SELECT $1,id,$3 FROM d',[q.user.id,id,amount]);if(!x.rowCount)return fail(r,400,'Pelunasan melebihi saldo atau utang tidak ditemukan');return {ok:true}});
 app.get('/v1/profit',{preHandler:user},async(q,r)=>{try{const d=await makeReport(db,q.user.id,'profit',q.query.from,q.query.to);return {revenue:d.rows[2][1],cost:d.rows[3][1],gross:d.rows[4][1],expense:d.rows[5][1],net:d.rows[6][1],unknown:Number(d.note.match(/(\d+) item terkait/)?.[1]||0)}}catch(e){if(e.code)throw e;return fail(r,400,e.message)}});
-app.get('/v1/backup',{preHandler:user},async q=>{const out={version:1};for(const t of ['products','sales','expenses','customers','debts','debtpayments','stocklog','point_movements','holds','returns','stock_events'])out[t]=(await db.query('SELECT * FROM ks_'+t+' WHERE user_id=$1',[q.user.id])).rows.map(({user_id,...x})=>x);return out});
+app.get('/v1/backup',{preHandler:user},async q=>{const out={version:1};for(const t of ['products','sales','expenses','customers','debts','debtpayments','stocklog','point_movements','holds','returns','stock_events','cash_movements'])out[t]=(await db.query('SELECT * FROM ks_'+t+' WHERE user_id=$1',[q.user.id])).rows.map(({user_id,...x})=>x);return out});
 app.post('/v1/restore-products',{preHandler:pro},async(q,r)=>{const rows=q.body?.products;if(!Array.isArray(rows)||rows.length>2000||rows.some(p=>!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>120||!money(Number(p.price))||Number(p.price)<1||!money(Number(p.cost||0))||(p.stock!=null&&(!Number.isInteger(Number(p.stock))||Number(p.stock)<0))))return fail(r,400,'File produk tidak valid');const c=await db.connect();try{await c.query('BEGIN');for(const p of rows)await c.query('INSERT INTO ks_products(user_id,name,price,cost,stock,category,barcode,unit) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[q.user.id,p.name,Number(p.price),Number(p.cost||0),p.stock==null?null:Number(p.stock),String(p.category||'').slice(0,80),String(p.barcode||'').slice(0,80),String(p.unit||'pcs').slice(0,30)]);await c.query('COMMIT');return {ok:true,count:rows.length}}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}});
 const validPhoto=v=>typeof v==='string'&&v.length<=200000&&(v===''||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v));
 await db.query(`ALTER TABLE ks_products ADD COLUMN IF NOT EXISTS photo text NOT NULL DEFAULT ''; ALTER TABLE ks_users ADD COLUMN IF NOT EXISTS receipt_settings jsonb NOT NULL DEFAULT '{}'; ALTER TABLE ks_sales ADD COLUMN IF NOT EXISTS discount bigint, ADD COLUMN IF NOT EXISTS paid bigint;`);
@@ -161,8 +163,9 @@ if(t==='sales'){
  const newEarned=old.loyalty_customer_id?earnedPoints(total,Number(old.loyalty_rate),b.method):0;
  const delta=newEarned-Number(old.loyalty_earned||0);
  if(delta)await movePoints(c,{owner:u,customer:old.loyalty_customer_id,delta,kind:'sale_edit',saleRef:id,allowArchived:true});
+ if(old.cash_drawer_recorded)await cashMove(c,{owner:u,actor:q.actor.id,kind:'sale_edit',delta:cashPortion(b.method,total,payment.parts)-cashPortion(old.method,old.total,old.payment_parts),saleRef:id});
  await c.query('UPDATE ks_sales SET items=$3,total=$4,method=$5,discount=$6,paid=$7,payment_parts=$8,loyalty_earned=$9 WHERE user_id=$1 AND id=$2',[u,id,JSON.stringify(next),total,b.method,b.discount,payment.paid,JSON.stringify(payment.parts),newEarned]);
- }else if(Number(old.loyalty_earned||0))await movePoints(c,{owner:u,customer:old.loyalty_customer_id,delta:-Number(old.loyalty_earned),kind:'sale_delete',saleRef:id,allowArchived:true});
+ }else{if(Number(old.loyalty_earned||0))await movePoints(c,{owner:u,customer:old.loyalty_customer_id,delta:-Number(old.loyalty_earned),kind:'sale_delete',saleRef:id,allowArchived:true});if(old.cash_drawer_recorded)await cashMove(c,{owner:u,actor:q.actor.id,kind:'sale_delete',delta:-cashPortion(old.method,old.total,old.payment_parts),saleRef:id})}
 
 }else if(t==='stocklog'){await c.query("SELECT set_config('ks.stock_reason','Koreksi stok masuk',true)");const qty=del?0:b.qty;check(Number.isInteger(qty)&&qty>=0&&qty<=1000000&&(del||qty>0),'Jumlah tidak valid');await adjust(c,u,old.product_id,qty-old.qty);if(!del)await c.query('UPDATE ks_stocklog SET qty=$3 WHERE user_id=$1 AND id=$2',[u,id,qty]);
 }else if(t==='expenses'){if(!del){check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=120&&money(b.amount)&&b.amount>0,'Pengeluaran tidak valid');await c.query('UPDATE ks_expenses SET name=$3,amount=$4 WHERE user_id=$1 AND id=$2',[u,id,b.name,b.amount])}}
@@ -213,16 +216,17 @@ app.post('/v1/holds/:id/delete',{preHandler:pro},async(q,r)=>{
 // Run after all existing table migrations, before accepting traffic.
 await db.query(V1_MIGRATION);
 await db.query(V12_MIGRATION);
+await db.query(V13_MIGRATION);
 
 app.get('/v1/reports/detail',{preHandler:user},async(q,r)=>{
  const {type,from,to}=q.query||{};
  if(!canReadReport(type,publicUser(q.user).pro))return fail(r,403,'Laporan buku utang dan loyalitas khusus Pro. Upgrade Rp99.000/tahun');
  // A report permission explicitly grants access to all financial reports.
- const c=await db.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const data=await makeReport(c,q.user.id,type,from,to);await c.query('COMMIT');return data}
+ const c=await db.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const data=type==='cashmutations'?await cashReport(c,q.user.id,from,to):await makeReport(c,q.user.id,type,from,to);await c.query('COMMIT');return data}
  catch(e){await c.query('ROLLBACK');if(e.code)throw e;return fail(r,400,e.message)}finally{c.release()}
 });
-app.get('/v1/returns',{preHandler:pro},async q=>(await db.query('SELECT id,sale_id,amount,reason,created_at,payment_parts,points_reversed,items FROM ks_returns WHERE user_id=$1 ORDER BY id DESC LIMIT 200',[q.user.id])).rows.map(r=>({...r,items:r.items.map(({name,amount,restocked})=>({name,amount,restocked}))})));
-app.get('/v1/returns/sale/:id',{preHandler:pro},async(q,r)=>{
+app.get('/v1/returns',{preHandler:user},async q=>(await db.query('SELECT id,sale_id,amount,reason,created_at,payment_parts,points_reversed,items FROM ks_returns WHERE user_id=$1 ORDER BY id DESC LIMIT 200',[q.user.id])).rows.map(r=>({...r,items:r.items.map(({name,amount,restocked})=>({name,amount,restocked}))})));
+app.get('/v1/returns/sale/:id',{preHandler:user},async(q,r)=>{
  if(!validId(q.params.id))return fail(r,400,'Nomor struk tidak valid');
  const {rows:[sale]}=await db.query('SELECT * FROM ks_sales WHERE user_id=$1 AND id=$2',[q.user.id,q.params.id]);if(!sale)return fail(r,404,'Transaksi tidak ditemukan');
  const {rows:prior}=await db.query('SELECT items,amount FROM ks_returns WHERE user_id=$1 AND sale_id=$2',[q.user.id,sale.id]);
@@ -231,12 +235,12 @@ app.get('/v1/returns/sale/:id',{preHandler:pro},async(q,r)=>{
  const states=new Map(current.map(p=>[String(p.id),p]));
  return {id:sale.id,created_at:sale.created_at,method:sale.method,total:sale.total,returned:prior.reduce((a,b)=>a+Number(b.amount),0),items:saleUnits(sale).map(i=>({index:i.index,name:i.name,price:i.price,amount:i.amount,returned:used.has(i.index),canRestock:!!i.id&&i.tracked!==false&&states.has(String(i.id))&&!states.get(String(i.id)).archived&&states.get(String(i.id)).stock!==null}))};
 });
-app.post('/v1/returns',{preHandler:pro},async(q,r)=>{
+app.post('/v1/returns',{preHandler:user},async(q,r)=>{
  const {saleId,selected,reason,requestKey}=q.body||{};
  if(!validId(saleId)||typeof reason!=='string'||!reason.trim()||reason.length>300||typeof requestKey!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey))return fail(r,400,'Isi transaksi dan alasan retur dengan benar');
  return correction(q,r,async c=>{
   const u=q.user.id;
-  const {rows:[owner]}=await c.query('SELECT * FROM ks_users WHERE id=$1',[u]);check(owner&&!owner.suspended&&publicUser(owner).pro,'Retur khusus Pro aktif');
+  const {rows:[owner]}=await c.query('SELECT * FROM ks_users WHERE id=$1',[u]);check(owner&&!owner.suspended,'Akun tidak aktif');
   const dup=await c.query('SELECT id,sale_id FROM ks_returns WHERE user_id=$1 AND request_key=$2',[u,requestKey]);if(dup.rowCount){check(String(dup.rows[0].sale_id)===String(saleId),'Permintaan retur tidak valid');return}
   const {rows:[sale]}=await c.query('SELECT * FROM ks_sales WHERE user_id=$1 AND id=$2 FOR UPDATE',[u,saleId]);check(sale,'Transaksi tidak ditemukan');
   const {rows:prior}=await c.query('SELECT * FROM ks_returns WHERE user_id=$1 AND sale_id=$2 ORDER BY id',[u,saleId]);
@@ -254,9 +258,20 @@ app.post('/v1/returns',{preHandler:pro},async(q,r)=>{
    delete i.restock;
   }
   if(ret.points)await movePoints(c,{owner:u,customer:sale.loyalty_customer_id,delta:-ret.points,kind:'sale_return',note:'Retur penjualan',saleRef:sale.id,allowArchived:true});
+  await cashMove(c,{owner:u,actor:q.actor.id,kind:'sale_return',delta:-cashRefund(ret.paymentParts),saleRef:sale.id});
   await c.query('INSERT INTO ks_returns(user_id,sale_id,request_key,items,amount,payment_parts,points_reversed,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[u,sale.id,requestKey,JSON.stringify(ret.items),ret.amount,JSON.stringify(ret.paymentParts),ret.points,reason.trim()]);
  });
 });
+app.get('/v1/cash-balance',{preHandler:user},async(q,r)=>{
+ const c=await db.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+ const today=(await c.query("SELECT to_char((now() AT TIME ZONE 'Asia/Jakarta')::date,'YYYY-MM-DD') AS day")).rows[0].day;
+ const report=await cashReport(c,q.user.id,today,today);const balance=await cashBalance(c,q.user.id);
+ await c.query('COMMIT');return {balance,today,report};
+ }catch(e){await c.query('ROLLBACK');if(e.code)throw e;return fail(r,400,e.message)}finally{c.release()}
+});
+app.post('/v1/cash-balance',{preHandler:user},async(q,r)=>correction(q,r,async c=>{
+ try{await manualCashMove(c,q.user.id,q.actor.id,q.body)}catch(e){if(e.code||e.business)throw e;check(false,e.message)}
+}));
 await initActivity(db);
 const prune=()=>pruneActivity(db).catch(e=>app.log.warn({err:e},'Pembersihan aktivitas tertunda'));
 await prune();

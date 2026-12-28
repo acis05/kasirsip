@@ -37,4 +37,4 @@ test('all reports return schema and rows, totals reconcile after refund',async()
  assert.equal(map.profit.rows.at(-1)[1],net-3000-1000);
  assert.equal(map.slow.rows.find(r=>r[0]==='Teh')[3],0);assert.equal(map.best.rows.length,1);assert.equal(map.debts.totals[1][1],800);assert.equal(map.loyalty.totals[1][1],1);
 });
-test('retur analytics respects permissions and plan',()=>{assert.equal(canRecordMenu({id:1},{},'returns',false),false);assert.equal(canRecordMenu({id:2,owner_id:1,permissions:{returns:true}},{},'returns',true),true);assert.equal(eventFor({method:'POST',routeOptions:{url:'/v1/returns'},actor:{id:1}},200).event,'sale_return')});
+test('retur analytics respects permissions and plan',()=>{assert.equal(canRecordMenu({id:1},{},'returns',false),true);assert.equal(canRecordMenu({id:2,owner_id:1,permissions:{returns:true}},{},'returns',true),true);assert.equal(eventFor({method:'POST',routeOptions:{url:'/v1/returns'},actor:{id:1}},200).event,'sale_return')});

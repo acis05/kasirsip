@@ -1,3 +1,53 @@
+# KasirSip v1.3 — Forest Executive Mobile, Saldo Kas & Retur Free
+
+Pembaruan berdasarkan v1.2.1. Retur, Saldo Kas, dan Laporan Mutasi Kas dapat digunakan Free dan Pro. Buku Utang dan Loyalitas/Reward (termasuk laporannya) tetap Pro; semua pembatasan paket sebelumnya tetap berlaku. Operator Pro tetap harus mendapat izin khusus Retur/Saldo Kas dari owner. Nomor WhatsApp tetap wajib pendaftaran baru.
+
+## Deploy web sebelum build APK
+
+1. Backup penuh database PostgreSQL (bukan hanya backup JSON akun), serta commit sebelumnya.
+2. Ekstrak arsip. Bila sudah v1.2.1, ganti/unggah file berikut dalam repository pada lokasi yang sama:
+   - backend/server.js
+   - backend/cash-v13.js (BARU, WAJIB)
+   - backend/activity.js
+   - backend/package.json
+   - backend/public/index.html
+   - backend/public/web.js
+   - backend/public/style.css
+   - backend/public/admin.html
+   - backend/public/admin.js
+   - backend/cash-v13.test.js dan backend/reports-v12.test.js (tes, opsional)
+   - README.md (opsional)
+   Modul registration-v121.js, reports-v12.js, pos-v1.js dan lainnya harus tetap ada. Bila versi produksi lebih lama dari v1.2.1, gunakan folder backend lengkap dalam ZIP.
+3. Commit seluruh perubahan sekaligus dan tunggu Railway redeploy. Root /backend, start npm start, pertahankan DATABASE_URL, ADMIN_TOKEN, domain, serta database lama.
+4. Migrasi otomatis menambah tabel kas dan penanda transaksi baru. Tidak menghapus data lama. Pengguna database harus punya izin CREATE/ALTER tabel/index/trigger/function dari migrasi sebelumnya.
+5. Buka app.kasirsip.id, refresh, uji dengan akun dummy Free/Pro. Jangan gunakan versi lama dan baru secara bersamaan setelah migrasi.
+6. Setelah web sudah v1.3, buka ZIP project Android Studio yang terpisah dan build APK. Versi Android WebView mengakses domain yang sama, sehingga data tersinkron dan tidak diperlukan server/database tambahan.
+
+## Saldo kas — aturan pencatatan
+- Saldo awal/modal, tambahan saldo, dan penarikan dicatat sebagai mutasi bertanggal WIB; modal menambah saldo, bukan menggantinya. Saldo berlanjut antar hari. Tidak ada kewajiban buka/tutup shift atau reset harian.
+- Saat mulai menggunakan versi ini, masukkan jumlah uang fisik yang tersedia sebagai saldo awal. Penjualan lama tidak dimasukkan otomatis, agar tidak terhitung ganda.
+- Checkout tunai mencatat nilai tagihan setelah diskon (bukan jumlah uang pelanggan sebelum kembalian). Split mencatat hanya bagian Tunai. QRIS, Transfer, dan Utang tidak masuk kas fisik.
+- Retur tunai dan bagian tunai split mengurangi kas pada tanggal refund; pemindahan dana sebenarnya tetap manual. Retur transaksi sebelum v1.3 juga mengurangi saldo saat refund dilakukan.
+- Edit/hapus transaksi yang dicatat sejak v1.3 menambahkan koreksi selisih kas; transaksi sebelum v1.3 tidak dikoreksi otomatis untuk kas karena belum punya saldo historis. Untuk koreksi transaksi lama, rekonsiliasi uang fisik lewat mutasi manual.
+- Penarikan manual melebihi saldo ditolak; koreksi/retur otomatis yang membuat saldo negatif tetap dicatat dan diberi peringatan agar selisih bisa direkonsiliasi. Mutasi kas tersimpan tetap, tidak dapat dihapus; catat mutasi pembalik bila perlu.
+- Pengeluaran dan pelunasan utang belum memiliki metode pembayaran eksplisit di kasir, sehingga catat mutasi manual saat benar-benar mengambil/menambah uang dari laci kas. Hindari pencatatan ganda untuk transaksi penjualan tunai yang sudah otomatis.
+- Laporan Mutasi Kas menampilkan saldo sebelum periode, kas masuk, kas keluar, saldo akhir dan saldo berjalan. Batas 10.000 baris per periode (maksimal 366 hari).
+- Laporan kas tersedia pada Free/Pro, termasuk export CSV dan print/PDF. Yang tercatat adalah saldo kas fisik internal, bukan rekening bank, bukan rekening pembayaran terintegrasi.
+
+## Retur Free & Pro
+Aturan retur sebelumnya dipertahankan, termasuk pengembalian stok bila dipilih, poin historis bila ada, refund manual dan larangan edit/hapus transaksi asli sesudah retur. Retur utang yang melebihi saldo belum dibayar dan retur dengan saldo poin tidak mencukupi tetap ditolak demi konsistensi. Retur tidak mengurangi kuota 10 checkout harian pada Free.
+
+## Mobile
+Bottom navigation (Beranda, Kasir, Transaksi, Saldo Kas, Menu), kartu katalog dua kolom, tab Produk/Keranjang, tombol bayar ukuran sentuh. Tombol Back Android mendelegasikan ke navigasi SPA: dialog/menu dahulu, kembali ke produk, kembali ke menu sebelumnya, tidak keluar pada halaman utama. Android tetap online WebView, bukan aplikasi offline native. CSV/JSON bisa disimpan via pemilih dokumen Android; cetak via Print Android. Menu mengikuti hak akses.
+
+## Pengujian
+`cd backend && node --test cash-v13.test.js registration-v121.test.js reports-v12.test.js pos-v1.test.js activity.test.js`
+26 tes logika lulus (termasuk saldo, retur, role, laporan, dan navigasi Back dengan DOM tiruan), sintaks JS, ID HTML dan struktur Android diperiksa. PostgreSQL, browser dan Android SDK/Gradle tidak tersedia dalam lingkungan ini, sehingga migrasi/produksi, render visual dan build APK belum teruji secara end-to-end. Uji di staging/akun dummy dahulu.
+
+---
+
+## Catatan versi lama (v1.3 berlaku jika berbeda)
+
 # KasirSip v1.2.1 — Pembatasan laporan & WhatsApp pendaftaran
 
 Pembaruan dari v1.2 Forest Executive:

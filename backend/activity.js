@@ -1,13 +1,13 @@
 // Lightweight product analytics: event type, account ID, actor ID, timestamp only.
 // No passwords, IP addresses, search terms, customer names or business amounts.
-export const MENU_NAMES=Object.freeze({dashboard:'Dashboard',cash:'Kasir',products:'Produk & stok',history:'Daftar transaksi',customers:'Pelanggan',stockroom:'Stok masuk',debts:'Buku utang',expenses:'Pengeluaran',reports:'Laporan',receiptSettings:'Setting struk',account:'Akun & langganan',team:'Hak akses',loyalty:'Loyalitas pelanggan',returns:'Retur penjualan'});
+export const MENU_NAMES=Object.freeze({dashboard:'Dashboard',cash:'Kasir',products:'Produk & stok',history:'Daftar transaksi',customers:'Pelanggan',stockroom:'Stok masuk',debts:'Buku utang',expenses:'Pengeluaran',reports:'Laporan',receiptSettings:'Setting struk',account:'Akun & langganan',team:'Hak akses',loyalty:'Loyalitas pelanggan',returns:'Retur penjualan',cashBalance:'Saldo kas'});
 const writes=Object.freeze({
- '/v1/sales':'sale_create','/v1/products':'product_create','/v1/products/archive':'product_archive','/v1/customers':'customer_create','/v1/customers/edit':'customer_edit','/v1/customers/archive':'customer_archive','/v1/stockin':'stockin_create','/v1/expenses':'expense_create','/v1/debts':'debt_create','/v1/debtpay':'debtpay_create','/v1/profile':'profile_update','/v1/receipt-settings':'receipt_update','/v1/restore-products':'products_import','/v1/team':'team_update','/v1/logout':'logout','/v1/password':'password_update','/v1/loyalty/settings':'loyalty_settings','/v1/loyalty/adjust':'loyalty_adjust','/v1/holds':'hold_save','/v1/holds/:id/delete':'hold_delete','/v1/returns':'sale_return',
+ '/v1/sales':'sale_create','/v1/products':'product_create','/v1/products/archive':'product_archive','/v1/customers':'customer_create','/v1/customers/edit':'customer_edit','/v1/customers/archive':'customer_archive','/v1/stockin':'stockin_create','/v1/expenses':'expense_create','/v1/debts':'debt_create','/v1/debtpay':'debtpay_create','/v1/profile':'profile_update','/v1/receipt-settings':'receipt_update','/v1/restore-products':'products_import','/v1/team':'team_update','/v1/logout':'logout','/v1/password':'password_update','/v1/loyalty/settings':'loyalty_settings','/v1/loyalty/adjust':'loyalty_adjust','/v1/holds':'hold_save','/v1/holds/:id/delete':'hold_delete','/v1/returns':'sale_return','/v1/cash-balance':'cash_movement',
 });
 const corrections=Object.freeze({'/v1/sales/:id/correct':'sale','/v1/stocklog/:id/correct':'stockin','/v1/debts/:id/correct':'debt','/v1/expenses/:id/correct':'expense','/v1/debtpayments/:id/correct':'debtpay'});
 export function canRecordMenu(actor,owner,menu,pro){
  if(typeof menu!=='string'||!Object.hasOwn(MENU_NAMES,menu))return false;
- if(!pro&&['team','debts','expenses','receiptSettings','loyalty','returns'].includes(menu))return false;
+ if(!pro&&['team','debts','expenses','receiptSettings','loyalty'].includes(menu))return false;
  if(!actor.owner_id)return true;
  return menu==='cash'||(!['account','team'].includes(menu)&&actor.permissions?.[menu]===true);
 }
